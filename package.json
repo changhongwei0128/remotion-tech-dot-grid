@@ -11,7 +11,8 @@
     "@remotion/cli": "4.0.548",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "remotion": "4.0.548"
+    "remotion": "4.0.548",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@remotion/eslint-config-flat": "4.0.548",
@@ -30,6 +31,7 @@
     "dev": "remotion studio",
     "build": "remotion bundle",
     "render": "remotion render TechDotGrid out/tech-dot-grid.mp4",
+    "render:finqube": "remotion render FinqubeCardTour out/finqube-card-tour.mp4 --crf=17",
     "lint": "eslint src && tsc --noEmit"
   },
   "allowScripts": {

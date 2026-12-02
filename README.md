@@ -20,3 +20,9 @@ npm run render
 输出文件为 `out/tech-dot-grid.mp4`。运行 `npm run lint` 可检查 ESLint 和 TypeScript。
 
 [原动效片段](https://motionface.cc/?recording=9e188013-6476-4b96-affb-f0d957a16d0f)
+
+## Finqube 财务卡片巡游
+
+6 秒竖屏动效，720 × 1280、60 fps。镜头从卡片全景推进，依次掠过收入、发票和交易，最后拉远。卡片使用示例财务数据，通过 CSS 透视和随镜头速度变化的鱼眼畸变重现空间感。参考 [Finqube motion study](https://github.com/guangjun5952/motionface-finqube-combo)。
+
+在 Studio 里选择 `FinqubeCardTour`，可调整标题、主色、背景色、鱼眼强度和运动模糊。运行 `npm run render:finqube` 会直接导出 `out/finqube-card-tour.mp4`。
