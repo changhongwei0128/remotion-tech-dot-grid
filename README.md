@@ -23,6 +23,6 @@ npm run render
 
 ## Finqube 财务卡片巡游
 
-6 秒竖屏动效，720 × 1280、60 fps。镜头从卡片全景推进，依次掠过收入、发票和交易，最后拉远。卡片使用示例财务数据，通过 CSS 透视和随镜头速度变化的鱼眼畸变重现空间感。参考 [Finqube motion study](https://github.com/guangjun5952/motionface-finqube-combo)。
+6 秒竖屏动效，720 × 1280、60 fps。镜头从卡片全景推进，依次掠过三张卡片，最后拉远。五张卡片共用 `public/ScreenShot_2026-12-03_010412_026.png`，并通过 CSS 透视和随镜头速度变化的鱼眼畸变呈现空间感。参考 [Finqube motion study](https://github.com/guangjun5952/motionface-finqube-combo)。
 
 在 Studio 里选择 `FinqubeCardTour`，可调整标题、主色、背景色、鱼眼强度和运动模糊。运行 `npm run render:finqube` 会直接导出 `out/finqube-card-tour.mp4`。

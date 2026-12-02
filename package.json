@@ -31,7 +31,7 @@
     "dev": "remotion studio",
     "build": "remotion bundle",
     "render": "remotion render TechDotGrid out/tech-dot-grid.mp4",
-    "render:finqube": "remotion render FinqubeCardTour out/finqube-card-tour.mp4 --crf=17",
+    "render:finqube": "remotion render FinqubeCardTour out/finqube-card-tour.mp4 --gl=angle --crf=17",
     "lint": "eslint src && tsc --noEmit"
   },
   "allowScripts": {

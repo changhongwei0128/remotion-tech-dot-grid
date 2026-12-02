@@ -1,37 +1,146 @@
-import { type ReactNode, useId, useMemo } from "react";
-import { AbsoluteFill, Img, useVideoConfig } from "remotion";
+import type { ReactNode } from "react";
+import {
+  AbsoluteFill,
+  createEffect,
+  HtmlInCanvas,
+  useVideoConfig,
+} from "remotion";
 
-const mapRange = 0.55;
+const vertexSource = `#version 300 es
+  out vec2 uv;
+  void main() {
+    uv = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));
+    gl_Position = vec4(uv * 2.0 - 1.0, 0.0, 1.0);
+  }
+`;
 
-function createDisplacementMap(width: number, height: number) {
-  const canvas = document.createElement("canvas");
-  const mapWidth = (canvas.width = Math.ceil(width / 4));
-  const mapHeight = (canvas.height = Math.ceil(height / 4));
-  const context = canvas.getContext("2d");
-  if (!context) throw new Error("Could not create the lens displacement map");
+const fragmentSource = `#version 300 es
+  precision highp float;
+  uniform sampler2D scene;
+  uniform vec2 aspect;
+  uniform float strength;
+  in vec2 uv;
+  out vec4 color;
 
-  const image = context.createImageData(mapWidth, mapHeight);
-  const halfWidth = width / 2;
-  const halfHeight = height / 2;
-  const cornerRadiusSquared = halfWidth ** 2 + halfHeight ** 2;
-  const range = Math.max(width, height) * mapRange;
+  void main() {
+    vec2 offset = uv - 0.5;
+    vec2 distance = offset * aspect;
+    float radiusSquared = 4.0 * dot(distance, distance) / dot(aspect, aspect);
+    vec2 samplePoint = 0.5 + offset * (1.0 + strength * radiusSquared) / (1.0 + strength);
+    color = texture(scene, samplePoint);
+  }
+`;
 
-  // An inverse barrel transform samples inward by an amount that tends to zero at the corners.
-  for (let row = 0; row < mapHeight; row++) {
-    const y = ((row + 0.5) / mapHeight - 0.5) * height;
-    for (let column = 0; column < mapWidth; column++) {
-      const x = ((column + 0.5) / mapWidth - 0.5) * width;
-      const falloff = (x * x + y * y) / cornerRadiusSquared - 1;
-      const pixel = (row * mapWidth + column) * 4;
-      image.data[pixel] = 255 * (0.5 + (x * falloff) / range);
-      image.data[pixel + 1] = 255 * (0.5 + (y * falloff) / range);
-      image.data[pixel + 3] = 255;
-    }
+function compileShader(
+  gl: WebGL2RenderingContext,
+  type: number,
+  source: string,
+) {
+  const shader = gl.createShader(type);
+  if (!shader) throw new Error("Could not allocate a fisheye shader");
+  gl.shaderSource(shader, source);
+  gl.compileShader(shader);
+  if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+    const message = gl.getShaderInfoLog(shader);
+    gl.deleteShader(shader);
+    throw new Error(message ?? "Could not compile the fisheye shader");
+  }
+  return shader;
+}
+
+function createLens(target: HTMLCanvasElement) {
+  const gl = target.getContext("webgl2", {
+    alpha: true,
+    premultipliedAlpha: true,
+    preserveDrawingBuffer: true,
+  });
+  if (!gl) throw new Error("Could not start WebGL for the fisheye lens");
+
+  const program = gl.createProgram();
+  const texture = gl.createTexture();
+  if (!program || !texture)
+    throw new Error("Could not allocate the fisheye effect");
+
+  const vertex = compileShader(gl, gl.VERTEX_SHADER, vertexSource);
+  const fragment = compileShader(gl, gl.FRAGMENT_SHADER, fragmentSource);
+  gl.attachShader(program, vertex);
+  gl.attachShader(program, fragment);
+  gl.linkProgram(program);
+  gl.deleteShader(vertex);
+  gl.deleteShader(fragment);
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+    throw new Error(
+      gl.getProgramInfoLog(program) ?? "Could not link the fisheye effect",
+    );
   }
 
-  context.putImageData(image, 0, 0);
-  return canvas.toDataURL();
+  gl.useProgram(program);
+  gl.bindTexture(gl.TEXTURE_2D, texture);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+  gl.uniform1i(gl.getUniformLocation(program, "scene"), 0);
+
+  return {
+    gl,
+    program,
+    texture,
+    strength: gl.getUniformLocation(program, "strength"),
+    aspect: gl.getUniformLocation(program, "aspect"),
+  };
 }
+
+const fisheye = createEffect<
+  { strength: number },
+  ReturnType<typeof createLens>
+>({
+  type: "com.finqube.radialLens",
+  label: "Radial Lens",
+  documentationLink: null,
+  backend: "webgl2",
+  schema: {
+    strength: {
+      type: "number",
+      min: 0,
+      max: 1,
+      step: 0.01,
+      default: 0.34,
+      description: "Fisheye strength",
+      hiddenFromList: false,
+    },
+  },
+  calculateKey: ({ strength }) => String(strength),
+  validateParams: ({ strength }) => {
+    if (!Number.isFinite(strength) || strength < 0 || strength > 1) {
+      throw new Error("Fisheye strength must be between 0 and 1");
+    }
+  },
+  setup: createLens,
+  apply: ({ source, width, height, state, params, flipSourceY }) => {
+    const { gl } = state;
+    gl.viewport(0, 0, width, height);
+    gl.useProgram(state.program);
+    gl.bindTexture(gl.TEXTURE_2D, state.texture);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, flipSourceY);
+    gl.texImage2D(
+      gl.TEXTURE_2D,
+      0,
+      gl.RGBA,
+      gl.RGBA,
+      gl.UNSIGNED_BYTE,
+      source as TexImageSource,
+    );
+    gl.uniform2f(state.aspect, width / height, 1);
+    gl.uniform1f(state.strength, params.strength);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  },
+  cleanup: ({ gl, texture, program }) => {
+    gl.deleteTexture(texture);
+    gl.deleteProgram(program);
+  },
+});
 
 export function Lens({
   children,
@@ -40,54 +149,26 @@ export function Lens({
   children: ReactNode;
   strength: number;
 }) {
-  const id = `finqube-lens-${useId()}`;
   const { width, height } = useVideoConfig();
-  const map = useMemo(
-    () => createDisplacementMap(width, height),
-    [width, height],
-  );
-  const displacement =
-    (Math.max(width, height) * mapRange * strength) / (1 + strength);
+  if (strength === 0) return children;
 
-  return (
-    <>
-      <Img
-        src={map}
-        alt=""
-        showInTimeline={false}
-        style={{ position: "absolute", width: 1, height: 1, opacity: 0 }}
-      />
-      <svg width={0} height={0} aria-hidden style={{ position: "absolute" }}>
-        <filter
-          id={id}
-          x={0}
-          y={0}
-          width={width}
-          height={height}
-          filterUnits="userSpaceOnUse"
-          colorInterpolationFilters="sRGB"
-        >
-          <feImage
-            href={map}
-            width={width}
-            height={height}
-            preserveAspectRatio="none"
-            result="radial-map"
-          />
-          <feDisplacementMap
-            in="SourceGraphic"
-            in2="radial-map"
-            scale={displacement}
-            xChannelSelector="R"
-            yChannelSelector="G"
-          />
-        </filter>
-      </svg>
-      <AbsoluteFill
-        style={{ filter: strength > 0 ? `url(#${id})` : undefined }}
-      >
+  if (!HtmlInCanvas.isSupported()) {
+    return (
+      <AbsoluteFill style={{ scale: 1 + 0.68 * strength }}>
         {children}
       </AbsoluteFill>
-    </>
+    );
+  }
+
+  return (
+    <HtmlInCanvas
+      width={width}
+      height={height}
+      pixelDensity={1.5}
+      showInTimeline={false}
+      effects={[fisheye({ strength })]}
+    >
+      {children}
+    </HtmlInCanvas>
   );
 }

@@ -1,23 +1,19 @@
 import { type ReactNode, useId } from "react";
 import {
   AbsoluteFill,
+  Img,
   interpolate,
   spring,
+  staticFile,
   useCurrentFrame,
   useVideoConfig,
 } from "remotion";
 import { z } from "zod";
-import {
-  Breakdown,
-  Card,
-  Categories,
-  Income,
-  Invoice,
-  Transactions,
-} from "./Cards";
 import { Lens } from "./Optics";
 import { cameraAt, cameraVelocity, clamp } from "./camera";
 
+const cardImage = "ScreenShot_2026-12-03_010412_026.png";
+const cardAspectRatio = 584 / 569;
 const color = z.string().regex(/^#[0-9a-f]{6}$/i);
 export const finqubeSchema = z.object({
   accent: color,
@@ -131,7 +127,7 @@ function Title({
         letterSpacing: -fontSize * 0.033,
         opacity: 1 - exit,
         translate: `0 ${-28 * exit}px`,
-        textShadow: `0 0 6px ${accent}b3, 0 0 23px ${accent}73`,
+        textShadow: `0 0 9px ${accent}73, 0 0 22px ${accent}40`,
         whiteSpace: "nowrap",
       }}
     >
@@ -179,8 +175,6 @@ function Title({
 function FloatingCard({
   placement,
   width,
-  height,
-  children,
   title,
   velocity,
   time,
@@ -188,14 +182,13 @@ function FloatingCard({
 }: {
   placement: Placement;
   width: number;
-  height: number;
-  children: ReactNode;
   title?: ReactNode;
   velocity: ReturnType<typeof cameraVelocity>;
   time: number;
   blurId?: string;
 }) {
   const [x, y, z, pitch, yaw, roll] = placement;
+  const height = width / cardAspectRatio;
 
   return (
     <div
@@ -207,18 +200,21 @@ function FloatingCard({
         transform: `translateZ(${z}px) rotateX(${pitch + velocity.y * 0.066}deg) rotateY(${yaw - velocity.x * 0.072 + Math.sin(time * 0.8 + x / 180) * 1.4}deg) rotateZ(${roll}deg)`,
       }}
     >
-      <div
+      <Img
+        src={staticFile(cardImage)}
+        alt="Grok Build announcement"
+        showInTimeline={false}
         style={{
           position: "absolute",
           left: -width / 2,
           top: -height / 2,
+          width,
+          height,
+          borderRadius: 12,
+          boxShadow: "0 15px 45px #00190f55",
           filter: blurId ? `url(#${blurId})` : undefined,
         }}
-      >
-        <Card width={width} height={height}>
-          {children}
-        </Card>
-      </div>
+      />
       {title && (
         <div
           style={{
@@ -293,7 +289,6 @@ export function FinqubeCardTour(props: TourProps) {
               {...motion}
               placement={[205, -452, 132, -3, -7, 1]}
               width={568}
-              height={302}
               title={
                 <Title
                   text={props.incomeTitle}
@@ -302,14 +297,11 @@ export function FinqubeCardTour(props: TourProps) {
                   until={2.01}
                 />
               }
-            >
-              <Income />
-            </FloatingCard>
+            />
             <FloatingCard
               {...motion}
               placement={[262, 504, -65, 4, 7, -1.6]}
               width={548}
-              height={488}
               title={
                 <Title
                   text={props.invoiceTitle}
@@ -318,14 +310,11 @@ export function FinqubeCardTour(props: TourProps) {
                   until={3.13}
                 />
               }
-            >
-              <Invoice />
-            </FloatingCard>
+            />
             <FloatingCard
               {...motion}
               placement={[-510, 318, 192, -3, -5, -2]}
               width={548}
-              height={423}
               title={
                 <Title
                   text={props.transactionsTitle}
@@ -335,25 +324,17 @@ export function FinqubeCardTour(props: TourProps) {
                   size={48}
                 />
               }
-            >
-              <Transactions />
-            </FloatingCard>
+            />
             <FloatingCard
               {...motion}
               placement={[654, -93, 277, 8, -17, 3]}
               width={416}
-              height={194}
-            >
-              <Categories />
-            </FloatingCard>
+            />
             <FloatingCard
               {...motion}
               placement={[-537, -504, -182, -7, 14, 3]}
               width={291}
-              height={348}
-            >
-              <Breakdown />
-            </FloatingCard>
+            />
             <div
               style={{
                 position: "absolute",
